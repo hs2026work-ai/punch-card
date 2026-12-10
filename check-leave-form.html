@@ -61,9 +61,10 @@ button:disabled{background:#ccc;color:#666}
     </select>
 
     <label for="leaveType">假別 / Loại nghỉ phép</label>
-    <select id="leaveType" disabled>
+    <select id="leaveType" aria-describedby="leaveChoicesHint" disabled>
       <option value="">請先確認員工身分</option>
     </select>
+    <div class="hint" id="leaveChoicesHint" aria-live="polite">選姓名後會顯示個人假別 / Chọn nhân viên để xem các loại nghỉ phép.</div>
 
     <label>開始日期時間 / Ngày giờ bắt đầu</label>
     <div class="datetime-row">
@@ -93,8 +94,6 @@ button:disabled{background:#ccc;color:#666}
       placeholder="簡述請假原因 / Mô tả ngắn lý do xin nghỉ"
     ></textarea>
 
-    <div class="hint" aria-live="polite">請先填寫起訖日期 / Chọn ngày bắt đầu và kết thúc.
-    </div>
 
     <button id="submitBtn" onclick="submitForm()">送出申請</button>
     <div id="statusMsg"></div>
@@ -200,13 +199,13 @@ function refreshLeaveChoices() {
     if (!data.success || !Array.isArray(data.types)) throw new Error('無法取得假別');
     hsRenderLeaveChoices(leaveType, data.types, preferredLeaveType);
     if (data.state === 'datesRequired') {
-      hint.textContent = '填妥起訖日期後會顯示符合資格的其他假別 / Chọn cả hai ngày để xem các loại nghỉ phép bổ sung.';
+      hint.textContent = '可先選假別，填妥起訖日期後會確認是否符合資格 / Có thể chọn loại nghỉ trước. Hệ thống sẽ kiểm tra sau khi chọn cả hai ngày.';
     } else if (data.state === 'invalidDates') {
       hint.textContent = data.message + ' / Kiểm tra lại ngày. Nếu qua năm mới, hãy gửi hai đơn riêng.';
     } else if (data.reviewRequired) {
       hint.textContent = '部分假別的資格期間或待審假單需人事核對 / Một số loại nghỉ phép cần bộ phận nhân sự kiểm tra.';
     } else {
-      hint.textContent = '找不到所需假別請洽人事 / Nếu không thấy loại nghỉ cần xin, hãy liên hệ bộ phận nhân sự.';
+      hint.textContent = '已依所選日期查詢。若沒有需要的假別，請人事核對該員工的資格期間及剩餘額度 / Đã kiểm tra theo ngày đã chọn. Nếu thiếu loại nghỉ, hãy liên hệ bộ phận nhân sự.';
     }
   }).catch(function() {
     if (version !== leaveChoicesVersion) return;
