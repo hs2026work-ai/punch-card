@@ -90,9 +90,7 @@ button:disabled{background:#ccc;color:#666}
       placeholder="簡述請假原因 / Mô tả ngắn lý do xin nghỉ"
     ></textarea>
 
-    <div class="hint">
-      ♦️ 產假／產檢假／陪產檢及陪產假／婚假／喪假，請洽人事，不要用這個表單申請。<br>
-      Nghỉ thai sản／khám thai／nghỉ khi vợ sinh／nghỉ cưới／nghỉ tang, vui lòng liên hệ nhân sự.
+    <div class="hint" aria-live="polite">請先填寫起訖日期 / Chọn ngày bắt đầu và kết thúc.
     </div>
 
     <button
@@ -107,15 +105,6 @@ button:disabled{background:#ccc;color:#666}
 </div>
 
 <script>
-// 境外員工編號
-var HS_OVERSEAS_EMP_IDS = [
-  'HS022',
-  'HS023',
-  'HS024',
-  'HS025',
-  'HS026'
-];
-
 var APPS_SCRIPT_URL =
   "https://script.google.com/macros/s/AKfycbz03a4On-LbR8oI8kRVxdgt2jP9VZMAKAQPKO6igxSm0Bbcc0j8uVbtNAF3_uvIeYYZIw/exec";
 
@@ -123,47 +112,8 @@ var LIFF_ID = "2010875519-TBex5DN7";
 
 var currentUserId = null;
 var currentEmployee = null;
-var ENABLE_GENDER_PREVIEW = false;
-
-// 判斷境外員工
-function hsIsOverseas(id) {
-  return HS_OVERSEAS_EMP_IDS.indexOf(
-    String(id || '').trim().toUpperCase()
-  ) >= 0;
-}
-
-// 依員工身分及性別取得可選假別
-function hsLeaveChoices(employeeId, gender, overseasIds) {
-  var id = String(employeeId || '').trim().toUpperCase();
-
-  if (!id) return [];
-
-  var overseas = overseasIds.some(function(value) {
-    return String(value).trim().toUpperCase() === id;
-  });
-
-  if (overseas) {
-    return ['事假', '病假'];
-  }
-
-  var choices = [
-    '特別假',
-    '事假',
-    '病假',
-    '公假',
-    '家庭照顧假'
-  ];
-
-  if (String(gender || '').trim() === '女') {
-    choices.push('生理假');
-  }
-
-  return choices;
-}
-
 // 重建下拉選項，避免手機仍顯示被隱藏的 option
-function hsRenderLeaveChoices(select, choices) {
-  var previous = select.value;
+function hsRenderLeaveChoices(select, choices, previous) {
 
   var labels = {
     '特別假': '特別假 / Phép đặc biệt',
@@ -171,67 +121,90 @@ function hsRenderLeaveChoices(select, choices) {
     '病假': '病假 / Nghỉ ốm',
     '公假': '公假 / Nghỉ phép công vụ',
     '家庭照顧假': '家庭照顧假 / Nghỉ chăm sóc gia đình',
-    '生理假': '生理假 / Nghỉ kinh nguyệt'
+    '生理假': '生理假 / Nghỉ kinh nguyệt',
+    '產假': '產假 / Nghỉ thai sản',
+    '產檢假': '產檢假 / Nghỉ khám thai',
+    '陪產檢及陪產假': '陪產檢及陪產假 / Nghỉ đi khám thai cùng vợ và nghỉ khi vợ sinh',
+    '陪產假及陪產檢': '陪產假及陪產檢 / Nghỉ đi khám thai cùng vợ và nghỉ khi vợ sinh',
+    '陪產假': '陪產假 / Nghỉ khi vợ sinh',
+    '陪產檢假': '陪產檢假 / Nghỉ đi khám thai cùng vợ',
+    '婚假': '婚假 / Nghỉ kết hôn',
+    '喪假': '喪假 / Nghỉ tang',
+    '育嬰留職停薪': '育嬰留職停薪 / Nghỉ không lương để chăm con',
+    '安胎休養': '安胎休養 / Nghỉ dưỡng thai',
+    '安胎假': '安胎假 / Nghỉ dưỡng thai',
+    '公傷病假': '公傷病假 / Nghỉ do tai nạn lao động hoặc bệnh nghề nghiệp',
+    '職災假': '職災假 / Nghỉ do tai nạn lao động',
+    '補休': '補休 / Nghỉ bù',
+    '原住民族歲時祭儀假': '原住民族歲時祭儀假 / Nghỉ lễ truyền thống của dân tộc bản địa'
   };
 
-  select.innerHTML = '';
+  select.innerHTML = '<option value="">請選擇假別 / Chọn loại nghỉ phép</option>';
 
   choices.forEach(function(type) {
     var option = document.createElement('option');
     option.value = type;
-    option.textContent = labels[type];
+    option.textContent = Object.prototype.hasOwnProperty.call(labels, type) ? labels[type] : type;
     select.appendChild(option);
   });
 
   select.disabled = choices.length === 0;
   select.value = choices.indexOf(previous) >= 0
     ? previous
-    : (choices[0] || '');
+    : '';
 }
 
-// 境外員工專用提示
-function hsLeaveHint(id) {
-  var el = document.querySelector('.hint');
-  if (!el) return;
+var leaveChoicesVersion = 0;
+var leaveChoicesEmployee = '';
+var preferredLeaveType = '';
 
-  if (!el.dataset.originalHtml) {
-    el.dataset.originalHtml = el.innerHTML;
+function refreshLeaveChoices() {
+  var id = currentEmployee ? currentEmployee.empId : '';
+  var version = ++leaveChoicesVersion;
+  var hint = document.querySelector('.hint');
+  if (id !== leaveChoicesEmployee) {
+    preferredLeaveType = '';
+  } else if (!leaveType.disabled) {
+    preferredLeaveType = leaveType.value;
+  }
+  leaveChoicesEmployee = id;
+  hsRenderLeaveChoices(leaveType, [], '');
+
+  if (!id) {
+    hint.textContent = '請先確認員工 / Chọn hoặc xác nhận nhân viên.';
+    return;
   }
 
-  el.innerHTML = hsIsOverseas(id)
-    ? '若有其他假別需求請向人事申請<br>' +
-      'Nếu có nhu cầu xin các loại nghỉ phép khác, vui lòng nộp đơn cho bộ phận nhân sự.'
-    : el.dataset.originalHtml;
-}
-
-function getPreviewGender() {
-  if (!ENABLE_GENDER_PREVIEW) return '';
-
-  var value = new URLSearchParams(
-    window.location.search
-  ).get('previewGender');
-
-  value = String(value || '').toLowerCase();
-
-  return value === 'male'
-    ? '男'
-    : (value === 'female' ? '女' : '');
-}
-
-var PREVIEW_GENDER = getPreviewGender();
-
-function applyPreviewBadge() {
-  if (!PREVIEW_GENDER) return;
-
-  var note = document.querySelector('.sync-note');
-
-  note.textContent =
-    '🧪 測試預覽：' +
-    (PREVIEW_GENDER === '男' ? '男生版' : '女生版') +
-    '（僅改畫面，不改實際員工資料）';
-
-  note.style.color = '#b45309';
-  note.style.fontWeight = '700';
+  hint.textContent = '正在查詢可申請假別… / Đang tải các loại nghỉ phép…';
+  var payload = Object.assign({
+    action:'getLeaveApplicationChoices',
+    startDate:startDate.value,
+    endDate:endDate.value
+  }, {source:'line', userId:currentUserId});
+  fetch(APPS_SCRIPT_URL, {
+    method:'POST',
+    headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify(payload),
+    cache:'no-store'
+  }).then(function(response) {
+    return response.json();
+  }).then(function(data) {
+    if (version !== leaveChoicesVersion) return;
+    if (!data.success || !Array.isArray(data.types)) throw new Error('無法取得假別');
+    hsRenderLeaveChoices(leaveType, data.types, preferredLeaveType);
+    if (data.state === 'datesRequired') {
+      hint.textContent = '填妥起訖日期後會顯示符合資格的其他假別 / Chọn cả hai ngày để xem các loại nghỉ phép bổ sung.';
+    } else if (data.state === 'invalidDates') {
+      hint.textContent = data.message + ' / Kiểm tra lại ngày. Nếu qua năm mới, hãy gửi hai đơn riêng.';
+    } else if (data.reviewRequired) {
+      hint.textContent = '部分假別的資格期間或待審假單需人事核對 / Một số loại nghỉ phép cần bộ phận nhân sự kiểm tra.';
+    } else {
+      hint.textContent = '找不到所需假別請洽人事 / Nếu không thấy loại nghỉ cần xin, hãy liên hệ bộ phận nhân sự.';
+    }
+  }).catch(function() {
+    if (version !== leaveChoicesVersion) return;
+    hint.textContent = '查詢失敗，請重新選擇日期或重整頁面 / Không tải được. Chọn lại ngày hoặc tải lại trang.';
+  });
 }
 
 function pad2(value) {
@@ -425,26 +398,6 @@ function status(message, isError) {
   statusMsg.className = isError ? 'error' : 'success';
 }
 
-function genderUI(gender) {
-  var id = currentEmployee
-    ? currentEmployee.empId
-    : '';
-
-  var effectiveGender =
-    PREVIEW_GENDER || String(gender || '').trim();
-
-  hsRenderLeaveChoices(
-    leaveType,
-    hsLeaveChoices(
-      id,
-      effectiveGender,
-      HS_OVERSEAS_EMP_IDS
-    )
-  );
-
-  hsLeaveHint(id);
-}
-
 function loadBound() {
   return fetch(APPS_SCRIPT_URL, {
     method: 'POST',
@@ -472,7 +425,7 @@ function loadBound() {
     identityHint.textContent =
       '已完成 LINE 員工身分確認';
 
-    genderUI(data.gender);
+    refreshLeaveChoices();
 
     submitBtn.disabled = false;
     submitBtn.textContent = '送出申請';
@@ -496,23 +449,13 @@ function submitForm() {
   var reasonText = document.getElementById('reason').value.trim();
   var result = duration();
 
-  var allowed = hsLeaveChoices(
-    currentEmployee.empId,
-    currentEmployee.gender,
-    HS_OVERSEAS_EMP_IDS
-  );
-
-  if (allowed.indexOf(type) < 0) {
-    status(
-      '請重新選擇可申請的假別；其他假別請洽人事。',
-      true
-    );
-    genderUI(currentEmployee.gender);
+  if (!sd || !st || !ed || !et || !reasonText) {
+    status('請把開始、結束與事由填完整', true);
     return;
   }
 
-  if (!sd || !st || !ed || !et || !reasonText) {
-    status('請把開始、結束與事由填完整', true);
+  if (leaveType.disabled || !type) {
+    status('請確認假別已載入並選擇假別。跨年度請分開送出。', true);
     return;
   }
 
@@ -531,6 +474,7 @@ function submitForm() {
     },
     body: JSON.stringify({
       action: 'submitLeave',
+      source: 'line',
       userId: currentUserId,
       leaveType: type,
       startDate: formatDate(sd),
@@ -581,14 +525,13 @@ initTime('endHour', 'endMinute');
   'endHour',
   'endMinute'
 ].forEach(function(id) {
-  document.getElementById(id).addEventListener(
-    'change',
-    updateSummary
-  );
+  document.getElementById(id).addEventListener('change', function() {
+    updateSummary();
+    if (id === 'startDate' || id === 'endDate') refreshLeaveChoices();
+  });
 });
 
-applyPreviewBadge();
-genderUI(PREVIEW_GENDER || '');
+
 
 liff.init({
   liffId: LIFF_ID
