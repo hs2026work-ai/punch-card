@@ -113,9 +113,6 @@ var APPS_SCRIPT_URL =
 var PUNCH_HOME_URL =
   "https://hs2026work-ai.github.io/punch-card/";
 
-var EMP_LIST_CACHE_KEY = "hs_web_leave_emp_list_v6";
-var EMP_LIST_CACHE_MS = 6 * 60 * 60 * 1000;
-
 var INACTIVITY_SECONDS = 60;
 var idleSecondsLeft = INACTIVITY_SECONDS;
 var idleInterval = null;
@@ -323,40 +320,6 @@ function initTime(hourId, minuteId) {
   }
 }
 
-function getCachedEmpList() {
-  try {
-    var raw = localStorage.getItem(EMP_LIST_CACHE_KEY);
-    if (!raw) return null;
-
-    var data = JSON.parse(raw);
-
-    if (
-      !data ||
-      !data.ts ||
-      !data.list ||
-      Date.now() - data.ts > EMP_LIST_CACHE_MS
-    ) {
-      return null;
-    }
-
-    return data.list;
-  } catch (e) {
-    return null;
-  }
-}
-
-function saveCachedEmpList(list) {
-  try {
-    localStorage.setItem(
-      EMP_LIST_CACHE_KEY,
-      JSON.stringify({
-        ts: Date.now(),
-        list: list
-      })
-    );
-  } catch (e) {}
-}
-
 function renderEmpList(list) {
   var selected = empId.value;
 
@@ -384,37 +347,33 @@ function renderEmpList(list) {
 }
 
 function loadEmpList() {
-  var cached = getCachedEmpList();
-
-  if (cached && cached.length) {
-    renderEmpList(cached);
-  }
-
+  var hint = document.querySelector('.hint');
+  empId.disabled = true;
+  empId.innerHTML = '<option value="">正在載入員工名單…</option>';
   fetch(APPS_SCRIPT_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'text/plain;charset=utf-8'
-    },
-    body: JSON.stringify({
-      action: 'getEmpList'
-    })
-  })
-  .then(function(response) {
-    return response.json();
-  })
-  .then(function(data) {
-    if (data.success && data.list && data.list.length) {
-      saveCachedEmpList(data.list);
-      renderEmpList(data.list);
-    } else if (!cached) {
-      throw new Error();
+    method:'POST',
+    headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify({action:'getEmpList', namesOnly:true}),
+    cache:'no-store'
+  }).then(function(response) {
+    if (!response.ok) throw new Error('員工名單連線失敗（HTTP ' + response.status + '）。');
+    return response.text();
+  }).then(function(text) {
+    var data;
+    try {
+      data = JSON.parse(text);
+    } catch (error) {
+      throw new Error('員工名單收到非 JSON 回應。請確認 Apps Script 網頁應用程式已重新部署且可開啟。');
     }
-  })
-  .catch(function() {
-    if (!cached) {
-      empId.innerHTML =
-        '<option value="">員工清單載入失敗</option>';
+    if (!data.success || !Array.isArray(data.list)) {
+      throw new Error(data.message || '員工名單回應格式不正確。');
     }
+    if (!data.list.length) throw new Error('員工名單沒有可選資料，請檢查員工資料表的 B、C 欄。');
+    renderEmpList(data.list);
+    empId.disabled = false;
+  }).catch(function(error) {
+    empId.innerHTML = '<option value="">員工清單載入失敗</option>';
+    hint.textContent = error.message || '無法載入員工名單，請重新整理頁面。';
   });
 }
 
